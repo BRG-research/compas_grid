@@ -1,23 +1,18 @@
-from __future__ import print_function
+"""Labelled spatial grids and rigid placement transformations."""
 
-import os
+from .cartesian import CartesianGrid
+from .grid import Grid
+from .grid import GridAxis
+from .grid import GridCoordinates
+from .grid import GridEdge
+from .grid import GridFace
+from .grid import GridNode
+from .grid import GridPlacement
+from .linear import UVGrid
+from .linear import UVWGrid
+from .linear import marks_from_spacing
+from .surface import SurfaceGrid
 
-# Temporary gloval property for debugging.
-debug = False
-global_property = []
-
-
-__author__ = ["Petras Vestartas"]
-__copyright__ = "Petras Vestartas"
-__license__ = "MIT License"
-__email__ = "petrasvestartas@gmail.com"
 __version__ = "0.6.7"
 
-HERE = os.path.dirname(__file__)
-
-HOME = os.path.abspath(os.path.join(HERE, "../../"))
-DATA = os.path.abspath(os.path.join(HOME, "data"))
-DOCS = os.path.abspath(os.path.join(HOME, "docs"))
-TEMP = os.path.abspath(os.path.join(HOME, "temp"))
-
-__all__ = ["HOME", "DATA", "DOCS", "TEMP", "GridModel"]
+__all__ = ["CartesianGrid", "Grid", "GridAxis", "GridCoordinates", "GridEdge", "GridFace", "GridNode", "GridPlacement", "SurfaceGrid", "UVGrid", "UVWGrid", "marks_from_spacing"]

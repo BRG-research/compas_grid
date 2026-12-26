@@ -2,20 +2,39 @@ name: docs
 
 on:
   push:
-    branches:
-      - main
-    tags:
-      - "v*"
+    branches: [main]
   pull_request:
-    branches:
-      - main
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Released version to redeploy, such as 0.3.0
+        type: string
+        required: true
+
+permissions:
+  contents: read
 
 jobs:
-  docs:
-    runs-on: windows-latest
+  build:
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-latest
     steps:
-      - uses: compas-dev/compas-actions.docs@v4
+      - uses: compas-dev/compas-actions/docs@v2.0.1
         with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          use_conda: true
-          doc_url: https://github.com/brg-research/compas_grid/
+          dependency-groups: docs
+          strict: true
+
+  deploy:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: compas-dev/compas-actions/docs@v2.0.1
+        with:
+          dependency-groups: docs
+          strict: true
+          deploy: true
+          version: ${{ inputs.version }}
+          github-token: ${{ github.token }}

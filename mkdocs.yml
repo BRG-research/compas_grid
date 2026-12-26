@@ -1,0 +1,34 @@
+site_name: COMPAS Grid
+site_url: https://brg-research.github.io/compas_grid/
+repo_url: https://github.com/BRG-research/compas_grid
+strict: true
+exclude_docs: |
+  *.py
+nav:
+  - Overview: index.md
+  - Installation: installation.md
+  - Place geometry: tutorial.md
+  - API reference: api/index.md
+  - License: license.md
+theme:
+  name: material
+plugins:
+  - search
+  - mike
+  - mkdocstrings:
+      handlers:
+        python:
+          paths: [src]
+          options:
+            docstring_style: numpy
+            show_root_heading: true
+            show_signature_annotations: true
+            separate_signature: true
+            show_source: false
+markdown_extensions:
+  - pymdownx.snippets:
+      check_paths: true
+  - pymdownx.superfences
+extra:
+  version:
+    provider: mike

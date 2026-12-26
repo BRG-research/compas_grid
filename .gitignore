@@ -62,8 +62,6 @@ instance/
 # Scrapy stuff:
 .scrapy
 
-# Sphinx documentation
-docs/_build/
 
 # PyBuilder
 target/
@@ -112,8 +110,6 @@ dist/docs
 
 generated/
 
-*.3dmbak
-*.rhl
 
 libs/**
 !libs/PLACEHOLDER
@@ -131,7 +127,6 @@ src/.build/**
 
 .vscode
 
-docs/api/generated/
 
 scripts/
 

@@ -1,84 +1,68 @@
 [build-system]
-requires = ["setuptools>=66.0"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
-
-# ============================================================================
-# project info
-# ============================================================================
 
 [project]
 name = "compas_grid"
-description = "Model of simple grid structures for multi-storey buildings."
-keywords = []
+description = "Labelled spatial grids and placement transformations for COMPAS."
 authors = [{ name = "Petras Vestartas", email = "petrasvestartas@gmail.com" }]
-license = { file = "LICENSE" }
+license = "MIT"
+license-files = ["LICENSE"]
 readme = "README.md"
-requires-python = ">=3.9"
-dynamic = ['dependencies', 'optional-dependencies', 'version']
+requires-python = ">=3.9.7"
+dynamic = ["version"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Topic :: Scientific/Engineering",
-    "Operating System :: Unix",
-    "Operating System :: POSIX",
-    "Operating System :: Microsoft :: Windows",
-    "Programming Language :: Python",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.9",
-    "Programming Language :: Python :: 3.10",
-    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Typing :: Typed",
 ]
+dependencies = ["compas>=3.0,<4", "typing-extensions>=4.5"]
+
+[project.optional-dependencies]
+geometry = ["compas_occt>=0.2,<0.3; python_version >= '3.12'"]
+viz = ["compas_desktop>=0.1,<0.2; python_version >= '3.12'"]
+
+[project.entry-points."compas.plugins"]
+compas_grid = "compas_grid.plugins"
+
+[dependency-groups]
+dev = ["build", "bump-my-version", "pyright==1.1.414", "pytest>=8", "ruff>=0.14", "twine"]
+docs = ["mike", "mkdocs>=1.6", "mkdocs-material>=9.5", "mkdocstrings[python]>=0.29"]
+
+[tool.uv.dependency-groups]
+docs = { requires-python = ">=3.12" }
 
 [project.urls]
-Homepage = "https://github.com/BRG-research/compas_grid.git"
-Documentation = "https://github.com/BRG-research/compas_grid.git"
-Repository = "https://github.com/BRG-research/compas_grid.git"
+Homepage = "https://brg-research.github.io/compas_grid/"
+Documentation = "https://brg-research.github.io/compas_grid/"
+Repository = "https://github.com/BRG-research/compas_grid"
 Changelog = "https://github.com/BRG-research/compas_grid/blob/main/CHANGELOG.md"
 Issues = "https://github.com/BRG-research/compas_grid/issues"
 Forum = "https://forum.compas-framework.org/"
 
-# ============================================================================
-# setuptools config
-# ============================================================================
-
-[tool.setuptools]
-package-dir = { "" = "src" }
-include-package-data = true
-zip-safe = false
-
 [tool.setuptools.dynamic]
 version = { attr = "compas_grid.__version__" }
-dependencies = { file = "requirements.txt" }
-optional-dependencies = { dev = { file = "requirements-dev.txt" } }
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
-# ============================================================================
-# replace pytest.ini
-# ============================================================================
+[tool.setuptools.package-data]
+compas_grid = ["py.typed"]
 
 [tool.pytest.ini_options]
-minversion = "6.0"
-testpaths = ["tests", "src/compas_grid"]
-python_files = ["test_*.py", "*_test.py", "test.py"]
-addopts = ["-ra", "--strict-markers", "--doctest-glob=*.rst", "--tb=short"]
-doctest_optionflags = [
-    "NORMALIZE_WHITESPACE",
-    "IGNORE_EXCEPTION_DETAIL",
-    "ALLOW_UNICODE",
-    "ALLOW_BYTES",
-    "NUMBER",
-]
-
-# ============================================================================
-# replace bumpversion.cfg
-# ============================================================================
+testpaths = ["tests"]
+addopts = ["-ra", "--strict-markers", "--import-mode=importlib"]
 
 [tool.bumpversion]
 current_version = "0.6.7"
 message = "Bump version to {new_version}"
 commit = true
-tag = true
+tag = false
 
 [[tool.bumpversion.files]]
 filename = "src/compas_grid/__init__.py"
@@ -90,36 +74,18 @@ filename = "CHANGELOG.md"
 search = "Unreleased"
 replace = "[{new_version}] {now:%Y-%m-%d}"
 
-# ============================================================================
-# replace setup.cfg
-# ============================================================================
-
-[tool.black]
-line-length = 179
-
 [tool.ruff]
 line-length = 179
-indent-width = 4
 target-version = "py39"
 
 [tool.ruff.lint]
 select = ["E", "F", "I"]
 
-[tool.ruff.lint.per-file-ignores]
-"__init__.py" = ["I001"]
-# "tests/*" = ["I001"]
-"tasks.py" = ["I001"]
-
 [tool.ruff.lint.isort]
 force-single-line = true
-known-first-party = ["compas", "compas_rhino", "compas_grid"]
+known-first-party = ["compas", "compas_grid"]
 
-[tool.ruff.lint.pydocstyle]
-convention = "numpy"
-
-[tool.ruff.lint.pycodestyle]
-max-doc-length = 179
-
-[tool.ruff.format]
-docstring-code-format = true
-docstring-code-line-length = "dynamic"
+[tool.pyright]
+include = ["src"]
+pythonVersion = "3.9"
+typeCheckingMode = "strict"
