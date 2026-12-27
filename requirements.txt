@@ -1,3 +1,0 @@
-compas >= 2
-compas_viewer
-compas_model
