@@ -2,14 +2,18 @@
 
 from abc import ABC
 from abc import abstractmethod
+from collections.abc import Iterable
 from collections.abc import Iterator
 from collections.abc import Mapping
 from collections.abc import Sequence
+from copy import deepcopy
 from itertools import combinations
 from itertools import product
 from math import isfinite
 from operator import index as integer_index
+from typing import Any
 from typing import Literal
+from typing import TypedDict
 from typing import Union
 from typing import cast
 from typing import overload
@@ -27,15 +31,32 @@ from compas.geometry import Vector
 from compas.itertools import pairwise
 from compas.tolerance import TOL
 
+from ._metadata import Metadata
+from ._metadata import MetadataValue
+from ._metadata import copy_metadata
+from ._metadata import equal_values
+
 GridAxis: TypeAlias = Literal["u", "v", "w"]
 GridNode: TypeAlias = Union[tuple[str, str], tuple[str, str, str]]
 GridCoordinates: TypeAlias = Union[tuple[float, float], tuple[float, float, float]]
 GridEdge: TypeAlias = tuple[GridNode, GridNode]
 GridFace: TypeAlias = tuple[GridNode, GridNode, GridNode, GridNode]
+GridEntity: TypeAlias = Union[GridNode, GridEdge, GridFace]
 
 _Coordinates3: TypeAlias = tuple[float, float, float]
 VectorInput: TypeAlias = Union[Vector, Sequence[float]]
 _AXES: tuple[GridAxis, GridAxis, GridAxis] = ("u", "v", "w")
+
+
+class _MetadataRecord(TypedDict):
+    nodes: Sequence[Sequence[str]]
+    values: Metadata
+
+
+def _entity_nodes(entity: GridEntity) -> tuple[GridNode, ...]:
+    if entity and isinstance(entity[0], str):
+        return (cast(GridNode, entity),)
+    return cast(tuple[GridNode, ...], entity)
 
 
 def _is_label(value: object) -> bool:
@@ -152,7 +173,23 @@ class Grid(Data, ABC):
 
     @property
     def __data__(self) -> dict[str, object]:
-        return {axis: self.marks(axis) for axis in self.axes}
+        data: dict[str, object] = {axis: self.marks(axis) for axis in self.axes}
+        if self._metadata:
+            data["metadata"] = [_MetadataRecord(nodes=nodes, values=deepcopy(values)) for nodes, values in sorted(self._metadata.items())]
+        return data
+
+    @classmethod
+    def __from_data__(cls, data: dict[str, Any]) -> Self:
+        parameters = data.copy()
+        records: Sequence[_MetadataRecord] = parameters.pop("metadata", ())
+        grid = super().__from_data__(parameters)
+        for record in records:
+            nodes = tuple(cast(GridNode, tuple(node)) for node in record["nodes"])
+            key = grid._metadata_key(nodes)
+            values = copy_metadata(record["values"])
+            if values:
+                grid._metadata[key] = values
+        return grid
 
     def __init__(
         self,
@@ -173,6 +210,8 @@ class Grid(Data, ABC):
             if len(set(marks.values())) != len(marks):
                 raise ValueError(f"Grid axis {axis!r} needs distinct coordinates.")
             self._marks[axis] = dict(sorted(marks.items(), key=lambda item: item[1]))
+        self._mark_indices: dict[GridAxis, dict[str, int]] = {axis: {label: index for index, label in enumerate(marks)} for axis, marks in self._marks.items()}
+        self._metadata: dict[tuple[GridNode, ...], Metadata] = {}
 
     @property
     def axes(self) -> tuple[GridAxis, ...]:
@@ -226,11 +265,48 @@ class Grid(Data, ABC):
         """
         return self._frame_at(*self._parameters(self._evaluation_coordinates(node)))
 
-    def nodes(self, *, fixed: Union[Mapping[GridAxis, str], None] = None) -> Iterator[GridNode]:
-        """Iterate over node keys, optionally holding selected axes at given marks."""
+    def metadata(self, entity: GridEntity) -> Metadata:
+        """Return a copy of the metadata for a node, edge, or face.
+
+        An entity without metadata returns an empty dictionary. Edge endpoints
+        and face corners may be supplied in any order.
+
+        """
+        key = self._metadata_key(_entity_nodes(entity))
+        return deepcopy(self._metadata.get(key, {}))
+
+    def set_metadata(self, entity: GridEntity, values: Mapping[str, MetadataValue]) -> None:
+        """Replace an entity's metadata. An empty mapping clears it."""
+        self.set_metadata_for((entity,), values)
+
+    def set_metadata_for(self, entities: Iterable[GridEntity], values: Mapping[str, MetadataValue]) -> None:
+        """Replace metadata for every entity in a selection.
+
+        Pass a node, edge, or face iterator to annotate a selection. Values
+        must be JSON values. COMPAS reserves the key `dtype`.
+
+        """
+        metadata = copy_metadata(values)
+        # Validate the full selection before applying any updates.
+        keys = [self._metadata_key(_entity_nodes(entity)) for entity in entities]
+        if metadata:
+            self._metadata.update(dict.fromkeys(keys, metadata))
+        else:
+            for key in keys:
+                self._metadata.pop(key, None)
+
+    def nodes(self, *, fixed: Union[Mapping[GridAxis, str], None] = None, where: Union[Mapping[str, MetadataValue], None] = None) -> Iterator[GridNode]:
+        """Iterate over nodes, optionally filtering by fixed marks and metadata.
+
+        Each key in `where` must be present and have the specified JSON value.
+
+        """
         labels = self._selected_labels(fixed)
-        for node in product(*labels):
-            yield cast(GridNode, node)
+        conditions = copy_metadata(where) if where is not None else {}
+        for labels_at_node in product(*labels):
+            node = cast(GridNode, labels_at_node)
+            if not conditions or self._matches_metadata((node,), conditions):
+                yield node
 
     def neighbors(self, node: GridNode) -> Iterator[GridNode]:
         """Iterate over the preceding and following neighbors on each axis."""
@@ -242,25 +318,36 @@ class Grid(Data, ABC):
                 if 0 <= j < len(labels):
                     yield self._replace_label(node, index, labels[j])
 
-    def edges(self, axis: Union[GridAxis, None] = None, *, fixed: Union[Mapping[GridAxis, str], None] = None) -> Iterator[GridEdge]:
+    def edges(
+        self,
+        axis: Union[GridAxis, None] = None,
+        *,
+        fixed: Union[Mapping[GridAxis, str], None] = None,
+        where: Union[Mapping[str, MetadataValue], None] = None,
+    ) -> Iterator[GridEdge]:
         """Iterate over edges between consecutive marks, in increasing axis order.
 
         For example, `edges("u", fixed={"v": "A"})` yields the U edges at V mark A.
+        Pass `where` to require matching metadata values.
 
         """
         labels = self._selected_labels(fixed)
+        conditions = copy_metadata(where) if where is not None else {}
         for direction in self.axes if axis is None else (axis,):
             index = self.axes.index(direction)
             selections = [pairwise(values) if i == index else ((label, label) for label in values) for i, values in enumerate(labels)]
             for pairs in product(*selections):
                 a, b = zip(*pairs)
-                yield cast(GridNode, a), cast(GridNode, b)
+                edge = cast(GridNode, a), cast(GridNode, b)
+                if not conditions or self._matches_metadata(edge, conditions):
+                    yield edge
 
     def faces(
         self,
         axes: Union[tuple[GridAxis, GridAxis], None] = None,
         *,
         fixed: Union[Mapping[GridAxis, str], None] = None,
+        where: Union[Mapping[str, MetadataValue], None] = None,
     ) -> Iterator[GridFace]:
         """Iterate over ordered quads formed by consecutive marks on two axes.
 
@@ -268,9 +355,11 @@ class Grid(Data, ABC):
         and end of the second side. With no axis pair, iterate over every pair
         of available directions. Hold other directions with `fixed` to select
         one layer.
+        Pass `where` to require matching metadata values.
 
         """
         labels = self._selected_labels(fixed)
+        conditions = copy_metadata(where) if where is not None else {}
         for first, second in combinations(self.axes, 2) if axes is None else (axes,):
             if first == second:
                 raise ValueError("A face needs two distinct grid axes.")
@@ -279,7 +368,9 @@ class Grid(Data, ABC):
             for pairs in product(*selections):
                 a, b = zip(*pairs)
                 start = cast(GridNode, a)
-                yield start, self._replace_label(start, i, b[i]), cast(GridNode, b), self._replace_label(start, j, b[j])
+                face = start, self._replace_label(start, i, b[i]), cast(GridNode, b), self._replace_label(start, j, b[j])
+                if not conditions or self._matches_metadata(face, conditions):
+                    yield face
 
     def gridline(self, axis: GridAxis, *, fixed: Mapping[GridAxis, str], resolution: int = 16) -> Polyline:
         """Sample one grid line by fixing a mark on every other axis.
@@ -438,6 +529,7 @@ class Grid(Data, ABC):
         """Return an updated grid with the same identity and axis ordering.
 
         Existing placement references resolve against the updated grid.
+        Metadata stays attached to the same labelled entities.
 
         """
         marks = self.marks(axis)
@@ -447,10 +539,29 @@ class Grid(Data, ABC):
         marks[label] = coordinate
         data = self.__data__
         data[axis] = marks
+        # Validate the new axis order before attaching metadata for existing bays.
+        data.pop("metadata", None)
         updated = type(self).__jsonload__(data, guid=str(self.guid), name=self.name)
         if tuple(updated._marks[axis]) != order:
             raise ValueError("A grid mark cannot cross another mark on the same axis.")
+        # Setters replace whole entries, and reads never expose the stored values.
+        updated._metadata = self._metadata.copy()
         return updated
+
+    def _metadata_key(self, nodes: tuple[GridNode, ...]) -> tuple[GridNode, ...]:
+        for node in nodes:
+            self._check_arity(node)
+        indices = [{self._mark_indices[axis][label] for label in labels} for axis, labels in zip(self.axes, zip(*nodes))]
+        # A structured edge or face uses every corner of one or two consecutive intervals.
+        corner_count = 2 ** sum(len(axis_indices) == 2 for axis_indices in indices)
+        if len(set(nodes)) != len(nodes) or len(nodes) not in (1, 2, 4) or corner_count != len(nodes) or any(max(axis) - min(axis) > 1 for axis in indices):
+            raise ValueError("Metadata keys must identify a grid node, adjacent edge, or elementary face.")
+        return tuple(sorted(nodes))
+
+    def _matches_metadata(self, nodes: tuple[GridNode, ...], conditions: Metadata) -> bool:
+        # Iterator keys are already valid topology. Canonicalize their order for lookup.
+        values = self._metadata.get(tuple(sorted(nodes)), {})
+        return all(key in values and equal_values(values[key], value) for key, value in conditions.items())
 
     def _selected_labels(self, fixed: Union[Mapping[GridAxis, str], None]) -> tuple[tuple[str, ...], ...]:
         fixed = fixed or {}

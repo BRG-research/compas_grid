@@ -41,6 +41,24 @@ frame = upper.resolve(placement)
 
 Span fractions measure along the straight chord between its endpoints. To sample the grid itself, use `gridline`, for example `upper.gridline("u", fixed={"v": "1"})`. Face fractions measure along the two parameter directions. Pass `up` to a span to set its roll explicitly. Offsets and dimensions of elements belong to the geometry being placed.
 
+## Annotate and query grid entities
+
+Attach metadata to a labelled node, an adjacent edge, or an elementary face. Use `set_metadata_for` to annotate a whole iterator result, then use `set_metadata` to replace the values for an individual entity.
+
+```python
+upper.set_metadata_for(upper.edges("u", fixed={"v": "1"}), {"role": "facade"})
+opening = (("B", "1"), ("C", "1"))
+upper.set_metadata(opening, {"role": "opening"})
+
+for edge in upper.edges("u", fixed={"v": "1"}, where={"role": "facade"}):
+    placement = upper.span(*edge)
+    role = upper.metadata(edge)["role"]
+```
+
+`where` matches all supplied key-value pairs. A missing key differs from a key explicitly set to `None`. Metadata accepts JSON values, with `dtype` reserved by COMPAS. Pass an empty dictionary to clear an entity's metadata.
+
+An edge has the same metadata in either direction, and a face has the same metadata in any corner order. Placement frames still use the supplied orientation. Metadata is saved with the grid and follows the entity labels when you move a mark.
+
 ## Rotate a spatial grid
 
 The marks are distances from the grid origin along the three grid directions. The example uses an orthogonal layout rotated in space. `CartesianGrid` is also available when you already have an orthonormal `Frame` to define the directions.

@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add a `viz` installation extra for COMPAS Desktop.
 - Add two- and three-coordinate linear grids, spacing constructors, grid topology queries, and explicit span and face anchors.
 - Add a grid scene object with separate node and line display, and visualize both examples in COMPAS Desktop.
+- Add serializable metadata for grid nodes, edges, and faces, with bulk assignment and query filters.
 
 ### Changed
 
